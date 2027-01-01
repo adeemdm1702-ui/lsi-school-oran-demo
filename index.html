@@ -39,5 +39,38 @@ document.getElementById('leadForm').addEventListener('submit',async e=>{e.preven
 function toast(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',2600)}
 function showDashboard(){document.getElementById('public').style.display='none';document.getElementById('dashboard').style.display='block';dashTab(document.querySelector('.sidebar button'),'overview')}
 function showPublic(){document.getElementById('dashboard').style.display='none';document.getElementById('public').style.display='block'}
-function dashTab(el,tab){document.querySelectorAll('.sidebar button').forEach(b=>b.classList.remove('active'));el.classList.add('active');let c=document.getElementById('dashContent');let titles={overview:'Vue générale',students:'Gestion des étudiants',courses:'Catalogue des formations',payments:'Suivi des paiements',attendance:'Présences & absences',messages:'Demandes d’inscription'};let rows=leads.map((x,i)=>'<tr><td>'+x.name+'</td><td>'+x.course+'</td><td>'+x.phone+'</td><td><span class="status">'+x.state+'</span></td></tr>').join('');let body=tab==='courses'?'<div class="tablebox"><h3>Formations proposées</h3><table><tr><th>Formation</th><th>Domaine</th><th>Statut</th></tr>'+['Anglais général','Français professionnel','Marketing digital','Comptabilité & fiscalité','Tourisme & Amadeus','Pâtisserie moderne','Secrétariat bureautique','Gestion de stock'].map((x,i)=>'<tr><td>'+x+'</td><td>Formation professionnelle</td><td><span class="status">Active</span></td></tr>').join('')+'</table></div>':tab==='payments'?'<div class="tablebox"><h3>État des paiements · données fictives</h3><table><tr><th>Étudiant</th><th>Formation</th><th>Montant</th><th>État</th></tr><tr><td>Amine Bensalem</td><td>Anglais</td><td>18 000 DA</td><td><span class="status">Payé</span></td></tr><tr><td>Sarah Khellaf</td><td>Marketing</td><td>25 000 DA</td><td><span class="status">Partiel</span></td></tr><tr><td>Yacine Merabet</td><td>Comptabilité</td><td>22 000 DA</td><td><span class="status">Payé</span></td></tr></table></div>':tab==='attendance'?'<div class="tablebox"><h3>Pointage du jour · exemple</h3><table><tr><th>Étudiant</th><th>Groupe</th><th>Présence</th></tr><tr><td>Amine Bensalem</td><td>Anglais A2</td><td><span class="status">Présent</span></td></tr><tr><td>Sarah Khellaf</td><td>Marketing</td><td><span class="status">Présente</span></td></tr><tr><td>Yacine Merabet</td><td>Compta</td><td>Absent</td></tr></table></div>':'<div class="tablebox"><h3>'+ (tab==='messages'?'Demandes reçues':tab==='students'?'Liste des étudiants':'Dernières inscriptions')+'</h3><table><tr><th>Nom</th><th>Formation</th><th>Téléphone</th><th>Statut</th></tr>'+rows+'</table></div>';c.innerHTML='<h1>'+titles[tab]+'</h1>'+(tab==='overview'?'<div class="stats"><div class="stat"><small>Étudiants suivis</small><strong>248</strong></div><div class="stat"><small>Formations actives</small><strong>12</strong></div><div class="stat"><small>Demandes à traiter</small><strong>'+leads.length+'</strong></div><div class="stat"><small>Présence moyenne</small><strong>92%</strong></div></div>':'')+body}
+let registrationsCache=[];
+async function loadRegistrations(){
+ const token=sessionStorage.getItem('lsi_admin_token');
+ if(!token) throw new Error('Session expirée. Veuillez vous reconnecter.');
+ const r=await fetch('/api/admin/registrations',{headers:{Authorization:'Bearer '+token}});
+ const data=await r.json();
+ if(!r.ok) throw new Error(data.error||'Impossible de charger les demandes');
+ registrationsCache=data.registrations||[];
+ return registrationsCache;
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function statusLabel(s){return ({new:'Nouvelle',contacted:'Contacté',reviewing:'En étude',accepted:'Acceptée',rejected:'Refusée'})[s]||s}
+async function updateRegistrationStatus(id,status){
+ const token=sessionStorage.getItem('lsi_admin_token');
+ const r=await fetch('/api/admin/registrations/'+encodeURIComponent(id)+'/status',{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({status})});
+ const data=await r.json();if(!r.ok)throw new Error(data.error||'Mise à jour impossible');
+ toast('Statut mis à jour');await dashTab(document.querySelector('.sidebar button.active'),document.querySelector('.sidebar button.active').getAttribute('data-tab'));
+}
+async function dashTab(el,tab){
+ document.querySelectorAll('.sidebar button').forEach(b=>b.classList.remove('active'));if(el)el.classList.add('active');
+ const c=document.getElementById('dashContent');
+ const titles={overview:'Vue générale',students:'Gestion des étudiants',courses:'Catalogue des formations',payments:'Suivi des paiements',attendance:'Présences & absences',messages:'Demandes d’inscription'};
+ c.innerHTML='<h1>'+titles[tab]+'</h1><p style="color:#718096">Chargement des données…</p>';
+ try{
+  if(tab==='overview'||tab==='students'||tab==='messages') await loadRegistrations();
+  const rows=registrationsCache.map(x=>'<tr><td>'+esc(x.first_name)+' '+esc(x.last_name)+'</td><td>'+esc(x.course)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.email||'—')+'</td><td><select aria-label="Statut" onchange="updateRegistrationStatus('+Number(x.id)+',this.value)">'+['new','contacted','reviewing','accepted','rejected'].map(s=>'<option value="'+s+'" '+(x.status===s?'selected':'')+'>'+statusLabel(s)+'</option>').join('')+'</select></td><td>'+new Date(x.created_at).toLocaleDateString('fr-FR')+'</td></tr>').join('');
+  const table='<div class="tablebox"><h3>Demandes enregistrées</h3><table><tr><th>Nom</th><th>Formation</th><th>Téléphone</th><th>Email</th><th>Statut</th><th>Date</th></tr>'+(rows||'<tr><td colspan="6">Aucune demande enregistrée pour le moment.</td></tr>')+'</table></div>';
+  let body='';
+  if(tab==='courses') body='<div class="tablebox"><h3>Formations proposées</h3><table><tr><th>Formation</th><th>Domaine</th><th>Statut</th></tr>'+['Anglais général','Français professionnel','Marketing digital','Comptabilité & fiscalité','Tourisme & Amadeus','Pâtisserie moderne','Secrétariat bureautique','Gestion de stock'].map(x=>'<tr><td>'+x+'</td><td>Formation professionnelle</td><td><span class="status">Active</span></td></tr>').join('')+'</table></div>';
+  else if(tab==='payments'||tab==='attendance') body='<div class="tablebox"><h3>'+ (tab==='payments'?'Suivi des paiements':'Présences & absences')+'</h3><p style="color:#718096">Module de démonstration : ces informations ne sont pas encore reliées à une base de données.</p></div>';
+  else body=table;
+  c.innerHTML='<h1>'+titles[tab]+'</h1>'+(tab==='overview'?'<div class="stats"><div class="stat"><small>Demandes reçues</small><strong>'+registrationsCache.length+'</strong></div><div class="stat"><small>Nouvelles demandes</small><strong>'+registrationsCache.filter(x=>x.status==='new').length+'</strong></div><div class="stat"><small>Acceptées</small><strong>'+registrationsCache.filter(x=>x.status==='accepted').length+'</strong></div><div class="stat"><small>À traiter</small><strong>'+registrationsCache.filter(x=>['new','contacted','reviewing'].includes(x.status)).length+'</strong></div></div>'+table:body);
+ }catch(err){c.innerHTML='<h1>'+titles[tab]+'</h1><div class="tablebox"><p>'+esc(err.message)+'</p><button class="btn" onclick="showPublic()">Retour à l’accueil</button></div>';if(/Session expirée|Session invalide/.test(err.message)){sessionStorage.removeItem('lsi_admin_token');}}
+}
 </script></body></html>
