@@ -31,8 +31,11 @@ const auth = (req, res, next) => {
 
 async function initialize() {
   if (!pool) return console.warn("DATABASE_URL missing: API is in setup mode.");
+  // Keep every LSI School table inside its own PostgreSQL schema.
+  // Never create or modify tables in the shared public schema.
+  await pool.query("CREATE SCHEMA IF NOT EXISTS lsi_school");
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS registration_requests (
+    CREATE TABLE IF NOT EXISTS lsi_school.registration_requests (
       id BIGSERIAL PRIMARY KEY,
       first_name VARCHAR(100) NOT NULL,
       last_name VARCHAR(100) NOT NULL,
@@ -41,9 +44,11 @@ async function initialize() {
       course VARCHAR(120) NOT NULL,
       status VARCHAR(30) NOT NULL DEFAULT 'new',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+    )
+  `);
+  await pool.query(`
     CREATE INDEX IF NOT EXISTS registration_requests_created_at_idx
-      ON registration_requests(created_at DESC);
+      ON lsi_school.registration_requests(created_at DESC)
   `);
 }
 
@@ -64,7 +69,7 @@ app.post("/api/public/registrations", requireDb, async (req, res) => {
   }
   try {
     const result = await pool.query(
-      "INSERT INTO registration_requests(first_name,last_name,phone,email,course) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at",
+      "INSERT INTO lsi_school.registration_requests(first_name,last_name,phone,email,course) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at",
       [first.trim(), last.trim(), phone.trim(), email.trim() || null, course.trim()]
     );
     res.status(201).json({ ok: true, requestId: result.rows[0].id, message: "Votre demande a bien été reçue." });
@@ -88,7 +93,7 @@ app.post("/api/admin/login", async (req, res) => {
 
 app.get("/api/admin/registrations", requireDb, auth, async (_req, res) => {
   const result = await pool.query(
-    "SELECT id,first_name,last_name,phone,email,course,status,created_at FROM registration_requests ORDER BY created_at DESC LIMIT 500"
+    "SELECT id,first_name,last_name,phone,email,course,status,created_at FROM lsi_school.registration_requests ORDER BY created_at DESC LIMIT 500"
   );
   res.json({ registrations: result.rows });
 });
@@ -97,7 +102,7 @@ app.patch("/api/admin/registrations/:id/status", requireDb, auth, async (req, re
   const allowed = ["new", "contacted", "reviewing", "accepted", "rejected"];
   const { status } = req.body || {};
   if (!allowed.includes(status)) return res.status(400).json({ error: "Statut invalide." });
-  const result = await pool.query("UPDATE registration_requests SET status=$1 WHERE id=$2 RETURNING id", [status, req.params.id]);
+  const result = await pool.query("UPDATE lsi_school.registration_requests SET status=$1 WHERE id=$2 RETURNING id", [status, req.params.id]);
   if (!result.rowCount) return res.status(404).json({ error: "Demande introuvable." });
   res.json({ ok: true });
 });
