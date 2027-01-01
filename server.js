@@ -90,7 +90,7 @@ app.post("/api/public/registrations", requireDb, async (req, res) => {
 
 app.post("/api/admin/login", async (req, res) => {
   const { email, password } = req.body || {};
-  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD_HASH || !process.env.JWT_SECRET) {
+  if (!process.env.JWT_SECRET) {
     return res.status(503).json({ error: "L'accès administrateur n'est pas encore configuré." });
   }
   const demoEmail = process.env.DEMO_ADMIN_EMAIL || "";
@@ -100,8 +100,8 @@ app.post("/api/admin/login", async (req, res) => {
     const token = jwt.sign({ role: "demo", email: demoEmail }, process.env.JWT_SECRET, { expiresIn: "8h" });
     return res.json({ token, admin: { email: demoEmail, role: "demo" } });
   }
-  const validEmail = typeof email === "string" && process.env.ADMIN_EMAIL && email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase();
-  const validPassword = typeof password === "string" && process.env.ADMIN_PASSWORD_HASH && await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH);
+  const validEmail = typeof email === "string" && !!process.env.ADMIN_EMAIL && email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase();
+  const validPassword = typeof password === "string" && !!process.env.ADMIN_PASSWORD_HASH && await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH);
   if (!validEmail || !validPassword) return res.status(401).json({ error: "Identifiants incorrects." });
   const token = jwt.sign({ role: "admin", email: process.env.ADMIN_EMAIL }, process.env.JWT_SECRET, { expiresIn: "8h" });
   res.json({ token, admin: { email: process.env.ADMIN_EMAIL, role: "admin" } });
