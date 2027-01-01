@@ -43,7 +43,8 @@ let registrationsCache=[];
 async function loadRegistrations(){
  const token=sessionStorage.getItem('lsi_admin_token');
  if(!token) throw new Error('Session expirée. Veuillez vous reconnecter.');
- const role=sessionStorage.getItem('lsi_admin_role');\n const endpoint=role==='demo'?'/api/demo/registrations':'/api/admin/registrations';\n const r=await fetch(endpoint,{headers:{Authorization:'Bearer '+token}});
+ const role=sessionStorage.getItem('lsi_admin_role');
+ const endpoint=role==='demo'?'/api/demo/registrations':'/api/admin/registrations';\n const r=await fetch(endpoint,{headers:{Authorization:'Bearer '+token}});
  const data=await r.json();
  if(!r.ok) throw new Error(data.error||'Impossible de charger les demandes');
  registrationsCache=data.registrations||[];
@@ -54,7 +55,8 @@ function statusLabel(s){return ({new:'Nouvelle',contacted:'Contacté',reviewing:
 let activeDashboardTab='overview';
 async function updateRegistrationStatus(id,status){
  const token=sessionStorage.getItem('lsi_admin_token');
- const role=sessionStorage.getItem('lsi_admin_role');\n const endpoint=role==='demo'?'/api/demo/registrations/':'/api/admin/registrations/';\n const r=await fetch(endpoint+encodeURIComponent(id)+'/status',{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({status})});
+ const role=sessionStorage.getItem('lsi_admin_role');
+ const endpoint=role==='demo'?'/api/demo/registrations/':'/api/admin/registrations/';\n const r=await fetch(endpoint+encodeURIComponent(id)+'/status',{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({status})});
  const data=await r.json();if(!r.ok)throw new Error(data.error||'Mise à jour impossible');
  toast('Statut mis à jour');await dashTab(document.querySelector('.sidebar button.active'),activeDashboardTab);
 }
